@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Example Login (Single File)</title>
+
+  <!-- Embedded CSS -->
+  <style>
+    :root {
+      --bg: #f2f4f7;
+      --card: #fff;
+      --primary: #2b7cff;
+      --muted: #6b7280;
+      --radius: 10px;
+      --shadow: 0 6px 18px rgba(0,0,0,0.08);
+      --input-border: #e6e9ef;
+    }
+
+    *{box-sizing:border-box}
+    body{
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:var(--bg);
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+
+    .card{
+      width:360px;
+      background:var(--card);
+      padding:22px;
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+    }
+
+    h1{font-size:20px;margin:0 0 8px 0}
+    p.lead{margin:0 0 16px 0;color:var(--muted);font-size:13px}
+
+    .tabs{
+      display:flex;
+      gap:8px;
+      margin-bottom:12px;
+    }
+    .tab{
+      flex:1;
+      padding:8px 10px;
+      text-align:center;
+      border-radius:8px;
+      cursor:pointer;
+      background:#f7f9fc;
+      color:#374151;
+      border:1px solid transparent;
+      font-weight:600;
+      font-size:13px;
+    }
+    .tab.active{ background:linear-gradient(180deg,#fff,#f6fbff); border-color:#e7eefc; box-shadow:inset 0 -1px 0 rgba(0,0,0,0.02); }
+
+    form{ display:flex; flex-direction:column; gap:10px; }
+    input[type="email"], input[type="password"]{
+      padding:10px 12px;
+      border-radius:8px;
+      border:1px solid var(--input-border);
+      font-size:14px;
+      outline:none;
+      transition:box-shadow .12s, border-color .12s;
+    }
+    input:focus { border-color: var(--primary); box-shadow:0 4px 18px rgba(43,124,255,0.08); }
+
+    .row{ display:flex; gap:8px; }
+    button{
+      padding:10px 12px;
+      border-radius:8px;
+      border:0;
+      background:var(--primary);
+      color:#fff;
+      font-weight:600;
+      cursor:pointer;
+      font-size:14px;
+    }
+    .muted { color:var(--muted); font-size:13px; }
+
+    hr { border:0; height:1px; background:#eef2f7; margin:14px 0; }
+
+    .center { text-align:center; }
+    .small { font-size:13px; color:var(--muted); }
+
+    .error { color:#b91c1c; font-size:13px; }
+    .success { color:#15803d; font-size:13px; }
+
+    .logged-in {
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      align-items:center;
+    }
+    .user-box { text-align:center; }
+    .logout-btn { background:#ef4444; }
+  </style>
+</head>
+<body>
+
+  <div class="card" id="app">
+    <h1 id="title">Welcome</h1>
+    <p class="lead" id="subtitle">Please log in or create an account</p>
+
+    <!-- Tabs -->
+    <div class="tabs" id="tabs">
+      <div class="tab active" data-tab="login">Log in</div>
+      <div class="tab" data-tab="register">Create account</div>
+    </div>
+
+    <!-- Content area (forms or logged in view) -->
+    <div id="content">
+      <!-- Login form -->
+      <form id="loginForm">
+        <input name="email" type="email" placeholder="Email" required />
+        <input name="password" type="password" placeholder="Password" required />
+        <button type="submit">Log In</button>
+        <div class="small center muted">or continue with your account</div>
+      </form>
+
+      <hr/>
+
+      <!-- Register form -->
+      <form id="registerForm" style="display:none;">
+        <input name="regEmail" type="email" placeholder="Email" required />
+        <input name="regPassword" type="password" placeholder="Password (min 6 chars)" minlength="6" required />
+        <button type="submit">Create Account</button>
+      </form>
+
+      <!-- Status message -->
+      <div id="msg" style="margin-top:8px;height:18px"></div>
+    </div>
+  </div>
+
+  <!-- Embedded JS -->
+  <script>
+    // Helper: post JSON and return parsed JSON
+    async function postJSON(url, data){
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: {'content-type':'application/json'},
+        body: JSON.stringify(data)
+      });
+      return r.json().catch(()=>({}));
+    }
+
+    // UI elements
+    const tabs = document.getElementById('tabs');
+    const loginForm = document.getElementById('loginForm');
+    const registerForm = document.getElementById('registerForm');
+    const msg = document.getElementById('msg');
+    const content = document.getElementById('content');
+    const title = document.getElementById('title');
+    const subtitle = document.getElementById('subtitle');
+
+    // Tab switching
+    tabs.addEventListener('click', (e) => {
+      const t = e.target.closest('.tab');
+      if (!t) return;
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+      t.classList.add('active');
+      const which = t.dataset.tab;
+      if (which === 'login') {
+        loginForm.style.display = '';
+        registerForm.style.display = 'none';
+        msg.textContent = '';
+      } else {
+        loginForm.style.display = 'none';
+        registerForm.style.display = '';
+        msg.textContent = '';
+      }
+    });
+
+    // Show transient message
+    function showMessage(text, type){
+      msg.textContent = text || '';
+      msg.className = type === 'error' ? 'error' : type === 'success' ? 'success' : '';
+      if (!text) return;
+      setTimeout(()=>{ msg.textContent=''; msg.className=''; }, 5000);
+    }
+
+    // On submit: login
+    loginForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const email = loginForm.email.value.trim();
+      const password = loginForm.password.value;
+      if (!email || !password) return showMessage('Fill both fields', 'error');
+      showMessage('Logging in...');
+      try {
+        const resp = await postJSON('/login', { email, password });
+        if (resp && resp.success) {
+          await loadUserAndRender();
+          showMessage('Logged in 🎉', 'success');
+        } else {
+          showMessage(resp.error || 'Login failed', 'error');
+        }
+      } catch (err) {
+        showMessage('Network/server error', 'error');
+      }
+    });
+
+    // On submit: register
+    registerForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const email = registerForm.regEmail.value.trim();
+      const password = registerForm.regPassword.value;
+      if (!email || !password || password.length < 6) return showMessage('Invalid email or password (min 6)', 'error');
+      showMessage('Creating account...');
+      try {
+        const resp = await postJSON('/register', { email, password });
+        if (resp && resp.success) {
+          await loadUserAndRender();
+          showMessage('Account created ✅', 'success');
+        } else {
+          showMessage(resp.error || 'Registration failed', 'error');
+        }
+      } catch (err) {
+        showMessage('Network/server error', 'error');
+      }
+    });
+
+    // Logout handler (delegated)
+    async function doLogout(){
+      await postJSON('/logout', {});
+      await loadUserAndRender();
+      showMessage('Logged out', 'success');
+    }
+
+    // Render logged-in UI
+    function renderLoggedIn(user){
+      title.textContent = 'Welcome back';
+      subtitle.textContent = '';
+      content.innerHTML = `
+        <div class="logged-in">
+          <div class="user-box">
+            <div style="font-weight:700;font-size:16px">${escapeHtml(user.email || user.displayName || 'User')}</div>
+            <div class="small muted">Member since ${new Date(user.created_at || Date.now()).toLocaleDateString()}</div>
+          </div>
+          <div style="width:100%">
+            <button id="logoutBtn" class="logout-btn" style="width:100%;background:#ef4444">Log out</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('logoutBtn').addEventListener('click', doLogout);
+    }
+
+    // Render logged-out UI (restore forms)
+    function renderLoggedOut(){
+      title.textContent = 'Welcome';
+      subtitle.textContent = 'Please log in or create an account';
+      content.innerHTML = `
+        <form id="loginForm">
+          <input name="email" type="email" placeholder="Email" required />
+          <input name="password" type="password" placeholder="Password" required />
+          <button type="submit">Log In</button>
+          <div class="small center muted">or continue with your account</div>
+        </form>
+
+        <hr/>
+
+        <form id="registerForm" style="display:none;">
+          <input name="regEmail" type="email" placeholder="Email" required />
+          <input name="regPassword" type="password" placeholder="Password (min 6 chars)" minlength="6" required />
+          <button type="submit">Create Account</button>
+        </form>
+
+        <div id="msg" style="margin-top:8px;height:18px"></div>
+      `;
+
+      // rewire forms and tabs after swapping innerHTML
+      const loginFormNew = document.getElementById('loginForm');
+      const registerFormNew = document.getElementById('registerForm');
+      const msgNew = document.getElementById('msg');
+
+      // wire tab clicks to show/hide
+      document.querySelectorAll('.tab').forEach(t=>{
+        t.classList.remove('active');
+        if (t.dataset.tab === 'login') t.classList.add('active');
+      });
+
+      loginFormNew.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const email = loginFormNew.email.value.trim();
+        const password = loginFormNew.password.value;
+        if (!email || !password) return showMessage('Fill both fields', 'error');
+        showMessage('Logging in...');
+        const resp = await postJSON('/login', { email, password });
+        if (resp && resp.success) {
+          await loadUserAndRender();
+          showMessage('Logged in 🎉', 'success');
+        } else {
+          showMessage(resp.error || 'Login failed', 'error');
+        }
+      });
+
+      registerFormNew.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const email = registerFormNew.regEmail.value.trim();
+        const password = registerFormNew.regPassword.value;
+        if (!email || !password || password.length < 6) return showMessage('Invalid email or password (min 6)', 'error');
+        showMessage('Creating account...');
+        const resp = await postJSON('/register', { email, password });
+        if (resp && resp.success) {
+          await loadUserAndRender();
+          showMessage('Account created ✅', 'success');
+        } else {
+          showMessage(resp.error || 'Registration failed', 'error');
+        }
+      });
+
+      // small helper to show messages in new area
+      function showMessage(text, type){
+        msgNew.textContent = text || '';
+        msgNew.className = type === 'error' ? 'error' : type === 'success' ? 'success' : '';
+        if (!text) return;
+        setTimeout(()=>{ msgNew.textContent=''; msgNew.className=''; }, 5000);
+      }
+    }
+
+    // Escape html to avoid accidental XSS when we render server-returned strings
+    function escapeHtml(s){
+      if (!s) return '';
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
+    }
+
+    // Load /me to see if user logged in, then render appropriate UI
+    async function loadUserAndRender(){
+      try {
+        const r = await fetch('/me', { credentials: 'same-origin' });
+        if (r.status === 200){
+          const data = await r.json();
+          renderLoggedIn(data.user || {});
+        } else {
+          renderLoggedOut();
+        }
+      } catch (err) {
+        // network error — show logged out UI but notify
+        renderLoggedOut();
+        showMessage('Network error. Try again.', 'error');
+      }
+    }
+
+    // Initial load
+    loadUserAndRender();
+  </script>
+</body>
+</html>
